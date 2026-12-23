@@ -46,4 +46,28 @@ Unity -batchmode -quit -projectPath "My project" \
   -executeMethod Maptifier.Editor.BuildScripts.BuildAndroidAab -logFile -
 ```
 
-Bump the Android bundle version code before every Play upload. CI is not wired for signing yet.
+Bump the Android bundle version code before every Play upload.
+
+## CI signing
+
+The `Android AAB Build` workflow (`.github/workflows/android-build.yml`) runs from the repo root
+and builds the project in `My project/`. Add these repository secrets in GitHub:
+
+| Secret | Meaning |
+| --- | --- |
+| `MAPTIFIER_KEYSTORE_BASE64` | Base64 encoding of the upload keystore file |
+| `MAPTIFIER_KEYSTORE_PASS` | Keystore (store) password |
+| `MAPTIFIER_KEY_ALIAS` | Key alias (e.g. `maptifier-upload`) |
+| `MAPTIFIER_KEY_PASS` | Key password |
+
+The workflow decodes the keystore to a temporary file on the runner, passes its path as
+`MAPTIFIER_KEYSTORE_PATH`, and uploads the signed AAB as a workflow artifact.
+
+Create the base64 secret locally with:
+
+```bash
+base64 -w 0 ~/.maptifier/maptifier-upload.keystore   # Linux
+```
+
+Use `base64 -i <file> -o -` on macOS. The Unity license secrets (`UNITY_LICENSE`,
+`UNITY_EMAIL`, `UNITY_PASSWORD`) are also required by the build and test workflows.

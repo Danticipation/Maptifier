@@ -2,12 +2,10 @@ name: Build Debug APK
 
 on:
   push:
-    branches: [develop]
+    branches: [main, develop]
   pull_request:
-    branches: [develop, main]
-
-env:
-  UNITY_VERSION: "6000.3"
+    branches: [main, develop]
+  workflow_dispatch:
 
 jobs:
   build-android:
@@ -24,8 +22,8 @@ jobs:
       - name: Cache Unity Library
         uses: actions/cache@v4
         with:
-          path: Library
-          key: Library-Android-${{ hashFiles('Assets/**', 'Packages/**', 'ProjectSettings/**') }}
+          path: My project/Library
+          key: Library-Android-${{ hashFiles('My project/Assets/**', 'My project/Packages/**', 'My project/ProjectSettings/**') }}
           restore-keys: |
             Library-Android-
 
@@ -36,25 +34,25 @@ jobs:
           UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
           UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
         with:
+          projectPath: My project
           targetPlatform: Android
           buildName: Maptifier
-          androidAppBundle: false
-          androidKeystoreName: ""
-          versioning: Semantic
-          buildMethod: ""
+          buildMethod: Maptifier.Editor.BuildScripts.BuildAndroidApk
+          androidExportType: androidPackage
+          versioning: None
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
           name: Maptifier-Debug-${{ github.sha }}
-          path: build/Android/*.apk
+          path: My project/Builds/Android/*.apk
           retention-days: 14
           if-no-files-found: error
 
       - name: Post build size
         if: success()
         run: |
-          APK_SIZE=$(du -sh build/Android/*.apk | cut -f1)
-          echo "### Build Summary" >> $GITHUB_STEP_SUMMARY
-          echo "- **APK Size**: ${APK_SIZE}" >> $GITHUB_STEP_SUMMARY
-          echo "- **Commit**: ${{ github.sha }}" >> $GITHUB_STEP_SUMMARY
+          APK_SIZE=$(du -sh "My project/Builds/Android"/*.apk | cut -f1)
+          echo "### Build Summary" >> "$GITHUB_STEP_SUMMARY"
+          echo "- **APK Size**: ${APK_SIZE}" >> "$GITHUB_STEP_SUMMARY"
+          echo "- **Commit**: ${{ github.sha }}" >> "$GITHUB_STEP_SUMMARY"
