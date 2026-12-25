@@ -42,6 +42,11 @@ namespace Maptifier.Core
             RegisterServices();
             EnsurePhase7Components();
             ServiceLocator.MarkReady();
+
+            // Drives external (projector) output. Added here, after services are registered,
+            // so it doesn't need to be placed in a scene by hand.
+            if (GetComponent<DisplayPresenter>() == null)
+                gameObject.AddComponent<DisplayPresenter>();
         }
 
         private void EnsurePhase7Components()

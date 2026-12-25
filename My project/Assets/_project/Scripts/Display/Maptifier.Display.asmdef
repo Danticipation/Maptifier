@@ -2,7 +2,8 @@
     "name": "Maptifier.Display",
     "rootNamespace": "Maptifier.Display",
     "references": [
-        "Maptifier.Core"
+        "Maptifier.Core",
+        "UnityEngine.UI"
     ],
     "includePlatforms": [],
     "excludePlatforms": [],
