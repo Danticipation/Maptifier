@@ -10,7 +10,9 @@ namespace Maptifier.Editor
     public static class BuildScripts
     {
         private const string BootScenePath = "Assets/_project/Scenes/MAPTIFIER-SCENE.unity";
-        private const string OutputFolder  = "Builds/Android";
+
+        private static string OutputFolder => Path.Combine(
+            Path.GetDirectoryName(Application.dataPath) ?? ".", "Builds", "Android");
 
         // ---------------------------------------------------------------------------------
         // Release upload-key signing. Values come only from environment variables; passwords
@@ -45,7 +47,9 @@ namespace Maptifier.Editor
         }
 
         [MenuItem("Maptifier/Build/Android AAB (Release)")]
-        public static void BuildAndroidAab()
+        public static void BuildAndroidAab() => RunBuild(BuildAndroidAabInternal);
+
+        private static void BuildAndroidAabInternal()
         {
             // Fail fast before touching any settings if release signing is not configured.
             ReleaseSigning signing = ResolveReleaseSigningOrFail();
@@ -103,7 +107,7 @@ namespace Maptifier.Editor
                 if (summary.result == BuildResult.Succeeded)
                     Debug.Log($"AAB succeeded: {aabPath} ({summary.totalSize} bytes)");
                 else
-                    Debug.LogError($"AAB failed: {summary.result}");
+                    throw new BuildFailedException($"AAB failed: {summary.result}");
             }
             finally
             {
@@ -117,6 +121,57 @@ namespace Maptifier.Editor
                 signing.KeystorePass = null;
                 signing.KeyPass      = null;
                 AssetDatabase.SaveAssets();
+            }
+        }
+
+        [MenuItem("Maptifier/Build/Android APK (Debug)")]
+        public static void BuildAndroidApk() => RunBuild(BuildAndroidApkInternal);
+
+        private static void BuildAndroidApkInternal()
+        {
+            EditorBuildSettings.scenes = new[] { new EditorBuildSettingsScene(BootScenePath, true) };
+            AssetDatabase.SaveAssets();
+
+            if (!File.Exists(BootScenePath))
+                throw new BuildFailedException($"Boot scene missing at {BootScenePath}. Aborting.");
+
+            EditorUserBuildSettings.buildAppBundle = false;
+            EditorUserBuildSettings.development = true;
+            PlayerSettings.SetScriptingBackend(UnityEditor.Build.NamedBuildTarget.Android, ScriptingImplementation.IL2CPP);
+            PlayerSettings.Android.targetArchitectures = AndroidArchitecture.ARM64;
+            PlayerSettings.Android.minSdkVersion = AndroidSdkVersions.AndroidApiLevel29;
+            PlayerSettings.Android.targetSdkVersion = AndroidSdkVersions.AndroidApiLevel34;
+
+            Directory.CreateDirectory(OutputFolder);
+            string apkPath = Path.Combine(OutputFolder, $"Maptifier-debug-{PlayerSettings.bundleVersion}.apk");
+
+            var options = new BuildPlayerOptions
+            {
+                scenes = new[] { BootScenePath },
+                locationPathName = apkPath,
+                target = BuildTarget.Android,
+                options = BuildOptions.Development
+            };
+
+            BuildReport report = BuildPipeline.BuildPlayer(options);
+            if (report.summary.result != BuildResult.Succeeded)
+                throw new BuildFailedException($"Debug APK failed: {report.summary.result}");
+
+            Debug.Log($"APK succeeded: {apkPath} ({report.summary.totalSize} bytes)");
+        }
+
+        private static void RunBuild(Action build)
+        {
+            try
+            {
+                build();
+            }
+            catch (Exception ex)
+            {
+                Debug.LogError($"Build failed: {ex.Message}");
+                if (Application.isBatchMode)
+                    EditorApplication.Exit(1);
+                throw;
             }
         }
 

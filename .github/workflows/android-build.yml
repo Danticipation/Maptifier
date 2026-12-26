@@ -6,24 +6,67 @@ on:
 jobs:
   build-android:
     runs-on: ubuntu-latest
+    timeout-minutes: 120
+
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          lfs: true
+
+      - name: Validate signing secrets
+        env:
+          MAPTIFIER_KEYSTORE_BASE64: ${{ secrets.MAPTIFIER_KEYSTORE_BASE64 }}
+          MAPTIFIER_KEYSTORE_PASS: ${{ secrets.MAPTIFIER_KEYSTORE_PASS }}
+          MAPTIFIER_KEY_ALIAS: ${{ secrets.MAPTIFIER_KEY_ALIAS }}
+          MAPTIFIER_KEY_PASS: ${{ secrets.MAPTIFIER_KEY_PASS }}
+        run: |
+          missing=0
+          for name in MAPTIFIER_KEYSTORE_BASE64 MAPTIFIER_KEYSTORE_PASS MAPTIFIER_KEY_ALIAS MAPTIFIER_KEY_PASS; do
+            if [ -z "${!name}" ]; then
+              echo "::error::$name secret is not set"
+              missing=1
+            fi
+          done
+          exit "$missing"
+
+      - name: Write release keystore
+        env:
+          MAPTIFIER_KEYSTORE_BASE64: ${{ secrets.MAPTIFIER_KEYSTORE_BASE64 }}
+        run: |
+          echo "$MAPTIFIER_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/maptifier-upload.keystore"
+          chmod 600 "$RUNNER_TEMP/maptifier-upload.keystore"
 
       - name: Cache Unity Library
         uses: actions/cache@v4
         with:
-          path: Library
-          key: Library-Maptifier
+          path: My project/Library
+          key: Library-Android-${{ hashFiles('My project/Assets/**', 'My project/Packages/**', 'My project/ProjectSettings/**') }}
+          restore-keys: |
+            Library-Android-
 
       - name: Unity - Build Android AAB
         uses: game-ci/unity-builder@v4
         with:
+          projectPath: My project
           targetPlatform: Android
           buildName: Maptifier
-          buildMethod: BuildScripts.BuildAndroidAab
+          buildMethod: Maptifier.Editor.BuildScripts.BuildAndroidAab
+          androidExportType: androidAppBundle
+          versioning: None
         env:
           UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
           UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
           UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
+          MAPTIFIER_KEYSTORE_PATH: ${{ runner.temp }}/maptifier-upload.keystore
+          MAPTIFIER_KEYSTORE_PASS: ${{ secrets.MAPTIFIER_KEYSTORE_PASS }}
+          MAPTIFIER_KEY_ALIAS: ${{ secrets.MAPTIFIER_KEY_ALIAS }}
+          MAPTIFIER_KEY_PASS: ${{ secrets.MAPTIFIER_KEY_PASS }}
 
+      - name: Upload AAB artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Maptifier-Release-${{ github.sha }}
+          path: My project/Builds/Android/*.aab
+          retention-days: 30
+          if-no-files-found: error
